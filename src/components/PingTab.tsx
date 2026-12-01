@@ -173,7 +173,7 @@ export function PingTab({
     };
 
     checkProcess();
-    const timer = window.setInterval(checkProcess, 3000);
+    const timer = window.setInterval(checkProcess, 2000);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
