@@ -119,7 +119,10 @@ pub fn get_platform_os() -> String {
 
 #[tauri::command]
 pub fn get_gaming_mode_status(state: State<'_, GamingModeState>) -> GamingModeStatus {
+    #[cfg(target_os = "macos")]
     let mut guard = state.inner.lock().expect("gaming mode mutex poisoned");
+    #[cfg(not(target_os = "macos"))]
+    let guard = state.inner.lock().expect("gaming mode mutex poisoned");
 
     #[cfg(target_os = "macos")]
     {

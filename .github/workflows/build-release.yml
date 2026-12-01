@@ -23,7 +23,7 @@ jobs:
             args: "--target x86_64-apple-darwin"
           - platform: windows-latest
             rust-target: x86_64-pc-windows-msvc
-            args: ""
+            args: "--bundles nsis,msi"
 
     runs-on: ${{ matrix.platform }}
     steps:
@@ -48,6 +48,46 @@ jobs:
 
       - name: Install frontend dependencies
         run: npm ci
+
+      - name: Prepare NSIS cache & Windows Defender exclusions
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        run: |
+          $tauriNsis = Join-Path $env:LOCALAPPDATA "tauri\NSIS"
+          New-Item -ItemType Directory -Force -Path $tauriNsis | Out-Null
+
+          try {
+            Add-MpPreference -ExclusionPath $tauriNsis -ErrorAction SilentlyContinue
+            Add-MpPreference -ExclusionPath "${{ github.workspace }}" -ErrorAction SilentlyContinue
+          } catch {}
+
+          $zipUrl = "https://github.com/tauri-apps/nsis-tauri-utils/releases/download/nsis_tauri_utils-v0.6.1/nsis_tauri_utils.zip"
+          $expectedSha = "83AEDE92017AC290A7F2BD606B01950CAB2C0E88093D5F2DC9D2AE83BD94DB96"
+          $zipPath = Join-Path $env:TEMP "nsis_tauri_utils.zip"
+
+          $downloaded = $false
+          for ($i = 1; $i -le 5; $i++) {
+            try {
+              Remove-Item -Force -ErrorAction SilentlyContinue $zipPath
+              curl.exe -fsSL --retry 3 --retry-delay 2 $zipUrl -o $zipPath
+              $actual = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToUpperInvariant()
+              if ($actual -eq $expectedSha) {
+                $downloaded = $true
+                break
+              }
+              Write-Warning "Attempt $i hash mismatch: $actual"
+            } catch {
+              Write-Warning "Attempt $i download error: $_"
+            }
+            Start-Sleep -Seconds 2
+          }
+
+          if (-not $downloaded) {
+            throw "Failed to download verified nsis_tauri_utils.zip after 5 attempts."
+          }
+
+          Expand-Archive -Path $zipPath -DestinationPath $tauriNsis -Force
+          Remove-Item -Force -ErrorAction SilentlyContinue $zipPath
 
       - name: Build and upload Tauri release
         uses: tauri-apps/tauri-action@v0
